@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="カルテ">
+<meta name="theme-color" content="#f7f7f7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>カルテ</title>
+<style>
+:root{
+  --ink:#404040; --rule:#9e9e9e; --border:#595959; --accent:#2f6fde;
+  --bg:#f2f2f7; --danger:#d64545; --muted:#777;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:#111;
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  -webkit-text-size-adjust:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior-y:none}
+input,textarea{-webkit-user-select:text;user-select:text;font:inherit;font-size:17px}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+
+/* ── 上部バー ── */
+.top{position:sticky;top:0;z-index:20;background:rgba(248,248,250,.96);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid #d9d9de}
+.bar{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px}
+.bar h1{flex:1;margin:0;font-size:20px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{border:0;border-radius:10px;padding:10px 14px;background:#e6e6ec;font-size:16px;white-space:nowrap}
+.btn:active{opacity:.7}
+.btn.primary{background:var(--accent);color:#fff;font-weight:600}
+.btn.danger{background:#fdeaea;color:var(--danger);font-weight:600}
+.btn.small{padding:6px 10px;font-size:14px}
+.btn.plain{background:transparent;color:var(--accent);padding:10px 6px}
+
+/* ── 検索画面 ── */
+.wrap{max-width:920px;margin:0 auto;padding:16px}
+.searchbox{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:6px 14px;
+  box-shadow:0 1px 2px rgba(0,0,0,.06);border:2px solid transparent}
+.searchbox:focus-within{border-color:var(--accent)}
+.searchbox svg{flex:none}
+.searchbox input{flex:1;border:0;outline:0;font-size:20px;padding:10px 0;background:transparent;min-width:0}
+.searchbox input::-webkit-search-cancel-button{display:none}
+.clear{border:0;background:#c7c7cc;color:#fff;border-radius:50%;width:26px;height:26px;font-size:14px;line-height:26px;padding:0}
+.banner{margin-top:12px;background:#f08c00;color:#fff;border-radius:12px;padding:12px 14px;font-weight:600;
+  display:flex;gap:10px;align-items:center;border:0;width:100%;text-align:left;font-size:15px}
+.seg{display:inline-flex;background:#e3e3e8;border-radius:10px;padding:2px;gap:2px}
+.seg button{border:0;background:transparent;border-radius:8px;padding:7px 14px;font-size:15px}
+.seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
+.listhead{display:flex;align-items:center;justify-content:space-between;margin:16px 2px 8px;gap:12px;flex-wrap:wrap}
+.muted{color:var(--muted);font-size:14px}
+.list{list-style:none;margin:0;padding:0;background:#fff;border-radius:14px;overflow:hidden}
+.list li{display:flex;align-items:center;gap:16px;padding:14px 16px;border-bottom:1px solid #eee;cursor:pointer}
+.list li:last-child{border-bottom:0}
+.list li:active{background:#f0f0f5}
+.list .no{width:110px;flex:none}
+.list .no small{display:block;font-size:11px;color:var(--muted)}
+.list .no b{font-size:19px;font-variant-numeric:tabular-nums}
+.list .who{flex:1;min-width:0}
+.list .who small{display:block;font-size:12px;color:var(--muted)}
+.list .who b{font-size:19px}
+.list .meta{text-align:right;font-size:14px;color:var(--muted);line-height:1.6}
+.warn{color:var(--danger);font-weight:700;margin-left:6px}
+.empty{text-align:center;padding:60px 20px;color:var(--muted);background:#fff;border-radius:14px}
+.empty b{display:block;font-size:19px;color:#333;margin-bottom:8px}
+.empty .btn{margin-top:16px}
+
+/* ── 手書き道具バー ── */
+.toolbar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 6px;padding:2px 10px 8px}
+.toolbar .sep{width:1px;height:30px;background:#d0d0d5;flex:none;margin:0 2px}
+.tool{border:0;background:transparent;border-radius:9px;min-width:50px;height:44px;font-size:11px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;flex:none;padding:0 6px}
+.tool i{font-style:normal;font-size:19px;line-height:1}
+.tool.on{background:rgba(47,111,222,.16);color:var(--accent);font-weight:600}
+.swatch{width:36px;height:40px;border:0;background:transparent;flex:none;padding:0;display:grid;place-items:center}
+.swatch span{width:28px;height:28px;border-radius:50%;display:block}
+.swatch.on span{outline:3px solid #222;outline-offset:3px}
+.saved{font-size:12px;color:var(--muted);flex:none;width:90px;transition:opacity .4s}
+
+/* ── カルテ用紙 ── */
+.page{width:720px;margin:16px auto 120px}
+.info{background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.info .row1{display:flex;justify-content:space-between;gap:16px}
+.info .nm small{color:var(--muted);font-size:13px;display:block}
+.info .nm b{font-size:26px}
+.info .rt{text-align:right;font-size:15px;line-height:1.7}
+.caution{margin-top:10px;background:#fdecec;color:var(--danger);border-radius:8px;padding:10px 12px;font-weight:700;white-space:pre-wrap}
+.memo{margin-top:8px;white-space:pre-wrap;font-size:15px}
+.paper{background:#fff;border:1px solid var(--border);width:720px}
+.sec{border-bottom:1px solid var(--border);position:relative}
+.sec:last-child{border-bottom:0}
+.layer{position:relative}
+.layer>svg{position:absolute;left:0;top:0;pointer-events:none}
+canvas.ink{position:absolute;left:0;top:0;display:block}
+.namerow{display:flex;height:80px}
+.mno{width:150px;flex:none;border:0;border-right:1px solid var(--border);background:transparent;text-align:left;padding:0 12px}
+.mno small{display:block;font-size:11px;color:var(--ink)}
+.mno b{font-size:24px;font-variant-numeric:tabular-nums}
+.namecell{width:410px;height:80px;border-right:1px solid var(--border)}
+.staffcell{width:158px;height:80px}
+.chip{display:inline-block;background:#000;color:#fff;font-size:12px;font-weight:600;padding:4px 8px;margin:10px 0 0 10px}
+.vgrid{display:grid;grid-template-columns:360px 360px}
+.card{width:360px;outline:.5px solid var(--border);outline-offset:-.5px;background:#fff}
+.strip{display:flex;align-items:center;gap:6px;height:44px;padding:0 8px 0 12px;border-top:1px dashed #e2e2e2}
+.strip .sd{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.strip .ph{display:flex;gap:5px;overflow-x:auto;flex:1}
+.strip .ph img{width:34px;height:34px;object-fit:cover;border-radius:5px;flex:none}
+.strip .add{border:1px solid #cfd6e4;background:#f5f8ff;color:var(--accent);border-radius:8px;padding:5px 8px;font-size:12px;flex:none}
+.morepage{display:flex;justify-content:center;padding:14px;border-top:1px solid var(--border)}
+
+/* テンプレート（点線・頭のイラスト） */
+svg .rule{stroke:var(--rule);stroke-width:1;stroke-dasharray:2 3}
+svg .lbl{font-size:13px;fill:var(--ink);font-family:-apple-system,"Helvetica Neue",sans-serif}
+.hd *{vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.hd .ln{stroke:#555;fill:none;stroke-width:1}
+.hd .eye{stroke-width:1.6}
+.hd .thin{stroke-width:.7}
+.hd .brow{stroke-width:1.4}
+.hd .sk{fill:#fff;stroke:#555;stroke-width:1}
+.hd .hr{fill:#d6d6d6}
+.hd .lip{fill:#d0d0d0}
+
+/* ── ダイアログ ── */
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,94vw);max-height:90vh;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+.dlg{display:flex;flex-direction:column;max-height:90vh}
+.dlg h2{margin:0;padding:16px 20px 8px;font-size:19px}
+.dlg-body{padding:4px 20px 8px;overflow-y:auto}
+.dlg-btns{display:flex;gap:10px;justify-content:flex-end;padding:12px 20px 16px;border-top:1px solid #eee}
+.dlg-btns .left{margin-right:auto}
+.f{display:block;margin:10px 0;font-size:14px;color:#444}
+.f input,.f textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;border:1px solid #ccc;border-radius:10px;background:#fff;color:#111}
+.f input:focus,.f textarea:focus{outline:2px solid var(--accent);border-color:transparent}
+.f .row{display:flex;gap:8px;align-items:center}
+.f .row input{flex:1}
+.req{color:var(--danger);font-size:12px;margin-left:4px}
+.err{color:var(--danger);font-weight:600;min-height:1em;margin:6px 0 0}
+.note{font-size:13px;color:var(--muted);line-height:1.6}
+.bigimg{width:100%;max-height:70vh;object-fit:contain;background:#000;border-radius:8px;display:block}
+.kv{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee}
+.toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:rgba(30,30,30,.92);color:#fff;
+  padding:12px 20px;border-radius:12px;z-index:99;font-weight:600;transition:opacity .3s}
+</style>
+</head>
+<body>
+
+<!-- ───────── 検索画面（トップ） ───────── -->
+<section id="v-search">
+  <div class="top">
+    <div class="bar">
+      <button class="btn" id="b-backup">バックアップ</button>
+      <h1>カルテ検索</h1>
+      <button class="btn primary" id="b-new">＋ 新規カルテ</button>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="searchbox">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l5 5"/></svg>
+      <input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+             placeholder="カルテ番号・名前・ふりがな・電話番号・メニューなど（一部だけでもOK）">
+      <button class="clear" id="q-clear" hidden aria-label="消す">✕</button>
+    </div>
+    <button class="banner" id="banner" hidden></button>
+    <div class="listhead">
+      <span class="muted" id="count"></span>
+      <div class="seg" id="sort">
+        <button data-v="recent">最終来店順</button>
+        <button data-v="kana">50音順</button>
+        <button data-v="number">カルテ番号順</button>
+      </div>
+    </div>
+    <ul class="list" id="results"></ul>
+    <div class="empty" id="empty" hidden></div>
+  </div>
+</section>
+
+<!-- ───────── カルテ画面 ───────── -->
+<section id="v-karte" hidden>
+  <div class="top">
+    <div class="bar">
+      <button class="btn plain" id="b-back">‹ 検索に戻る</button>
+      <h1 id="k-title"></h1>
+      <button class="btn" id="b-edit">基本情報を編集</button>
+    </div>
+    <div class="toolbar" id="toolbar"></div>
+  </div>
+  <div class="page">
+    <div class="info" id="k-info"></div>
+    <div class="paper" id="paper"></div>
+  </div>
+</section>
+
+<dialog id="dlg"></dialog>
+<input type="file" id="file-photo" accept="image/*" multiple hidden>
+<input type="file" id="file-backup" accept=".json,application/json" hidden>
+
+<script>
+'use strict';
+/* =====================================================================
+   美容室カルテ（Webアプリ版）
+   データはこの iPad の中（IndexedDB）だけに保存されます。
+   インターネットには送信されません。
+   ===================================================================== */
+
+// ── 設定（色・太さを変えたい時はここ） ──
+const COLORS = [
+  {name:'黒', hex:'#1a1a1a'}, {name:'赤', hex:'#db2626'}, {name:'青', hex:'#1f5ad9'},
+  {name:'緑', hex:'#1a9440'}, {name:'オレンジ', hex:'#f57c00'}, {name:'黄', hex:'#f2c200'},
+];
+const WIDTHS = [{name:'細', v:1.5}, {name:'中', v:3}, {name:'太', v:6}];
+const MODES = [
+  {id:'pen', name:'ペン', icon:'✎'}, {id:'marker', name:'マーカー', icon:'▍'},
+  {id:'erase', name:'消しゴム', icon:'◌'}, {id:'lineErase', name:'線ごと消す', icon:'⌫'},
+];
+const BACKUP_DAYS = 7;
+
+// ── 小さな道具 ──
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const nowISO = () => new Date().toISOString();
+const pad = n => String(n).padStart(2, '0');
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const WD = ['日','月','火','水','木','金','土'];
+function fmtDate(s, withWeek = true) {
+  if (!s) return '';
+  const [y, m, d] = s.slice(0, 10).split('-').map(Number);
+  const w = new Date(y, m - 1, d).getDay();
+  return `${y}年${m}月${d}日` + (withWeek ? `(${WD[w]})` : '');
+}
+function age(bd) {
+  if (!bd) return null;
+  const [y, m, d] = bd.split('-').map(Number), t = new Date();
+  let a = t.getFullYear() - y;
+  if (t.getMonth() + 1 < m || (t.getMonth() + 1 === m && t.getDate() < d)) a--;
+  return a;
+}
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.append(t);
+  setTimeout(() => { t.style.opacity = 0; setTimeout(() => t.remove(), 400); }, 1800);
+}
+
+// あいまい検索用の正規化（ひらがな/カタカナ・全角/半角・大小文字・空白/ハイフンを無視）
+function norm(s) {
+  return String(s ?? '').normalize('NFKC').toLowerCase()
+    .replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60))
+    .replace(/[\s\-‐‑‒–—−]/g, '');
+}
+
+/* ===================== データベース（IndexedDB） ===================== */
+let db;
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('salon-karte', 1);
+    r.onupgradeneeded = () => {
+      const d = r.result;
+      if (!d.objectStoreNames.contains('customers')) d.createObjectStore('customers', {keyPath:'id'});
+      if (!d.objectStoreNames.contains('visits')) d.createObjectStore('visits', {keyPath:'id'}).createIndex('customerId', 'customerId');
+      if (!d.objectStoreNames.contains('photos')) d.createObjectStore('photos', {keyPath:'id'}).createIndex('visitId', 'visitId');
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+const reqP = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const doneP = t => new Promise((res, rej) => { t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('abort')); });
+const getAll = store => reqP(db.transaction(store).objectStore(store).getAll());
+const byIndex = (store, idx, key) => reqP(db.transaction(store).objectStore(store).index(idx).getAll(key));
+const keysByIndex = (store, idx, key) => reqP(db.transaction(store).objectStore(store).index(idx).getAllKeys(key));
+async function put(store, obj) {
+  const t = db.transaction(store, 'readwrite'); t.objectStore(store).put(obj); await doneP(t); flashSaved();
+}
+async function remove(store, ids) {
+  const t = db.transaction(store, 'readwrite'); const s = t.objectStore(store);
+  for (const id of ids) s.delete(id);
+  await doneP(t);
+}
+
+/* ===================== 状態 ===================== */
+const S = {
+  customers: [], visits: [],
+  sort: localStorage.getItem('sort') || 'recent',
+  tool: {mode:'pen', color:0, width:1, finger: localStorage.getItem('finger') === '1'},
+  current: null, inks: [], undo: [], redo: [],
+};
+async function loadAll() {
+  S.customers = await getAll('customers');
+  S.visits = await getAll('visits');
+}
+const visitsOf = id => S.visits.filter(v => v.customerId === id).sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
+const lastVisit = c => visitsOf(c.id)[0]?.date || '';
+async function saveCustomer(c) { c.updatedAt = nowISO(); await put('customers', c); }
+async function saveVisit(v) { await put('visits', v); }
+
+let savedTimer;
+function flashSaved() {
+  const el = $('#saved'); if (!el) return;
+  el.textContent = '✓ 保存しました'; el.style.opacity = 1;
+  clearTimeout(savedTimer); savedTimer = setTimeout(() => el.style.opacity = 0, 1200);
+}
+
+/* ===================== 検索画面 ===================== */
+function searchText(c) {
+  const parts = [c.memberNumber, c.name, c.kana, c.phone, c.memo, c.caution];
+  for (const v of visitsOf(c.id)) parts.push(v.menu, v.staff);
+  return norm(parts.join('\u001f'));
+}
+function renderSearch() {
+  const q = $('#q').value;
+  $('#q-clear').hidden = !q;
+  const tokens = q.split(/[\s　]+/).map(norm).filter(Boolean);
+  let list = S.customers.filter(c => { const t = searchText(c); return tokens.every(k => t.includes(k)); });
+  const key = c => c.kana || c.name;
+  if (S.sort === 'kana') list.sort((a, b) => key(a).localeCompare(key(b), 'ja'));
+  else if (S.sort === 'number') list.sort((a, b) => a.memberNumber.localeCompare(b.memberNumber, 'ja', {numeric:true}));
+  else { const k = c => (lastVisit(c) || c.createdAt.slice(0, 10)) + (lastVisit(c) ? '1' : '0') + c.updatedAt;
+         list.sort((a, b) => k(b).localeCompare(k(a))); }
+
+  document.querySelectorAll('#sort button').forEach(b => b.classList.toggle('on', b.dataset.v === S.sort));
+  $('#count').textContent = tokens.length ? `${list.length}件ヒット` : `全${list.length}件`;
+
+  const ul = $('#results'), empty = $('#empty');
+  ul.innerHTML = '';
+  if (!S.customers.length) {
+    empty.innerHTML = `<b>まだカルテがありません</b>右上の「＋ 新規カルテ」から作成してください。<br><button class="btn primary" data-new>＋ 新規カルテを作成</button>`;
+  } else if (!list.length) {
+    empty.innerHTML = `<b>「${esc(q)}」は見つかりませんでした</b>新しいお客様なら、このままカルテを作成できます。<br><button class="btn primary" data-new>＋ 新規カルテを作成</button>`;
+  }
+  empty.hidden = list.length > 0;
+  ul.hidden = list.length === 0;
+  for (const c of list) {
+    const lv = lastVisit(c);
+    const li = document.createElement('li');
+    li.innerHTML = `
+      <div class="no"><small>カルテ番号</small><b>${esc(c.memberNumber) || '—'}</b></div>
+      <div class="who"><small>${esc(c.kana)}</small><b>${esc(c.name)} 様</b>${c.caution ? '<span class="warn">⚠ 注意事項あり</span>' : ''}</div>
+      <div class="meta">${c.phone ? esc(c.phone) + '<br>' : ''}${lv ? '最終来店 ' + fmtDate(lv, false) : '来店記録なし'}</div>`;
+    li.onclick = () => location.hash = '#/c/' + c.id;
+    ul.append(li);
+  }
+  // バックアップ警告
+  const last = +localStorage.getItem('lastBackupAt') || 0;
+  const need = S.customers.length && Date.now() - last > BACKUP_DAYS * 864e5;
+  const bn = $('#banner');
+  bn.hidden = !need;
+  if (need) bn.textContent = last
+    ? `⚠ 最後のバックアップから${BACKUP_DAYS}日以上たっています。タップしてバックアップしてください。`
+    : '⚠ まだバックアップがありません。タップしてバックアップしてください。';
+}
+
+/* ===================== ダイアログ ===================== */
+function openDlg(title, html, buttons, onAction) {
+  const d = $('#dlg');
+  d.innerHTML = `<div class="dlg"><h2>${esc(title)}</h2><div class="dlg-body">${html}</div><div class="dlg-btns"></div></div>`;
+  const box = d.querySelector('.dlg-btns');
+  return new Promise(res => {
+    for (const b of buttons) {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn ' + (b.cls || ''); btn.textContent = b.label;
+      btn.onclick = async () => {
+        if (onAction) { const ok = await onAction(b.value); if (ok === false) return; }
+        d.close(); res(b.value);
+      };
+      box.append(btn);
+    }
+    d.oncancel = () => res(null);
+    d.showModal();
+  });
+}
+
+// カルテ番号の自動採番：新規作成のたびに1ずつ増える（最初は START_NUMBER）
+const START_NUMBER = 6055;
+function nextNumber() { return +localStorage.getItem('nextNumber') || START_NUMBER; }
+function setNextNumber(n) { localStorage.setItem('nextNumber', String(n)); }
+// 保存した番号が「次の番号」以上なら、次の番号をその1つ先へ進める（作り直しで古い番号を使った時は進めない）
+function advanceNumber(no) { if (/^\d+$/.test(no) && Number(no) >= nextNumber()) setNextNumber(Number(no) + 1); }
+
+async function editCustomer(c) {
+  const isNew = !c;
+  const v = c || {memberNumber:'', name:'', kana:'', phone:'', birthday:'', caution:'', memo:''};
+  const no0 = isNew ? String(nextNumber()) : v.memberNumber;
+  const html = `
+    <label class="f">カルテ番号<span class="req">必須</span>
+      <input id="f-no" value="${esc(no0)}" inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off">
+      <span class="note">${isNew ? '自動で次の番号が入っています。作り直しの時などは書き換えられます。' : '番号を直すときは書き換えてください。'}</span></label>
+    <label class="f">お名前<span class="req">必須</span><input id="f-name" value="${esc(v.name)}" placeholder="山田 花子" autocomplete="off"></label>
+    <label class="f">ふりがな<input id="f-kana" value="${esc(v.kana)}" placeholder="やまだ はなこ" autocomplete="off"></label>
+    <label class="f">電話番号<input id="f-phone" type="tel" value="${esc(v.phone)}" placeholder="090-1234-5678" autocomplete="off"></label>
+    <label class="f">誕生日<input id="f-bd" type="date" value="${esc(v.birthday)}"></label>
+    <label class="f">アレルギー・注意事項（カルテに赤く表示）<textarea id="f-caution" rows="2" placeholder="例：カラー剤でかぶれたことあり">${esc(v.caution)}</textarea></label>
+    <label class="f">メモ（検索できます）<textarea id="f-memo" rows="3" placeholder="好み・会話の内容など">${esc(v.memo)}</textarea></label>
+    <p class="err" id="f-err"></p>`;
+  const buttons = [{label:'キャンセル', value:'cancel'}, {label:'保存', cls:'primary', value:'save'}];
+  if (!isNew) buttons.unshift({label:'カルテを削除', cls:'danger left', value:'delete'});
+  let saved = null;
+  const p = openDlg(isNew ? '新規カルテ' : '基本情報の編集', html, buttons, async act => {
+    if (act === 'delete') {
+      if (!confirm(`「${c.name}」様のカルテ・来店記録・写真をすべて削除します。元に戻せません。よろしいですか？`)) return false;
+      await deleteCustomer(c); saved = 'deleted'; return true;
+    }
+    if (act !== 'save') return true;
+    const no = $('#f-no').value.trim(), name = $('#f-name').value.trim();
+    const err = $('#f-err');
+    if (!no) { err.textContent = 'カルテ番号を入力してください'; return false; }
+    if (!name) { err.textContent = 'お名前を入力してください'; return false; }
+    const dup = S.customers.find(x => x.memberNumber === no && x.id !== c?.id);
+    if (dup && !confirm(`カルテ番号「${no}」は、すでに「${dup.name}」様のカルテで使われています。\n同じ番号で保存しますか？`)) return false;
+    const t = c || {id: uid(), createdAt: nowISO(), ink: {name:[], staff:[], comment:[], frontBack:[]}};
+    Object.assign(t, {memberNumber:no, name, kana:$('#f-kana').value.trim(), phone:$('#f-phone').value.trim(),
+      birthday:$('#f-bd').value, caution:$('#f-caution').value.trim(), memo:$('#f-memo').value});
+    await saveCustomer(t);
+    if (isNew) { S.customers.push(t); advanceNumber(no); }
+    saved = t; return true;
+  });
+  if (isNew) setTimeout(() => $('#f-name').focus(), 50);
+  await p;
+  return saved;
+}
+
+async function deleteCustomer(c) {
+  const vs = visitsOf(c.id);
+  for (const v of vs) await remove('photos', await keysByIndex('photos', 'visitId', v.id));
+  await remove('visits', vs.map(v => v.id));
+  await remove('customers', [c.id]);
+  S.visits = S.visits.filter(v => v.customerId !== c.id);
+  S.customers = S.customers.filter(x => x.id !== c.id);
+}
+
+/* ===================== 手書き（Apple Pencil 対応） ===================== */
+function drawStroke(ctx, s) {
+  const p = s.p; if (!p.length) return;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const path = () => { ctx.beginPath(); ctx.moveTo(p[0], p[1]); for (let i = 3; i < p.length; i += 3) ctx.lineTo(p[i], p[i+1]); if (p.length === 3) ctx.lineTo(p[0] + .01, p[1]); };
+  if (s.t === 'erase') {
+    ctx.globalCompositeOperation = 'destination-out'; ctx.strokeStyle = '#000'; ctx.lineWidth = s.w * 5 + 6; path(); ctx.stroke();
+  } else if (s.t === 'marker') {
+    ctx.globalAlpha = .35; ctx.strokeStyle = s.c; ctx.lineWidth = s.w * 5; path(); ctx.stroke();
+  } else {
+    ctx.strokeStyle = s.c; ctx.fillStyle = s.c;
+    if (p.length === 3) { ctx.beginPath(); ctx.arc(p[0], p[1], s.w * (.4 + p[2] * 1.2) / 2, 0, 7); ctx.fill(); }
+    for (let i = 3; i < p.length; i += 3) {
+      ctx.lineWidth = s.w * (.4 + p[i+2] * 1.2);
+      ctx.beginPath(); ctx.moveTo(p[i-3], p[i-2]); ctx.lineTo(p[i], p[i+1]); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+class Ink {
+  constructor(host, w, h, strokes, onCommit) {
+    this.w = w; this.h = h; this.strokes = strokes || []; this.onCommit = onCommit; this.cur = null;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const mk = () => { const c = document.createElement('canvas'); c.width = Math.round(w*dpr); c.height = Math.round(h*dpr); const x = c.getContext('2d'); x.scale(dpr, dpr); return [c, x]; };
+    [this.c, this.ctx] = mk(); [this.base, this.bctx] = mk();
+    this.c.className = 'ink'; this.c.style.width = w + 'px'; this.c.style.height = h + 'px';
+    host.append(this.c);
+    this.bind(); this.applyTouchMode(); this.renderBase(); this.render();
+    S.inks.push(this);
+  }
+  applyTouchMode() { this.c.style.touchAction = S.tool.finger ? 'none' : 'pan-x pan-y'; }
+  bind() {
+    const c = this.c;
+    // Apple Pencil で書いている時に画面がスクロールしないようにする
+    const block = e => { if (S.tool.finger || [...e.touches].some(t => t.touchType === 'stylus')) e.preventDefault(); };
+    c.addEventListener('touchstart', block, {passive:false});
+    c.addEventListener('touchmove', block, {passive:false});
+    c.addEventListener('pointerdown', e => this.down(e));
+    c.addEventListener('pointermove', e => this.move(e));
+    c.addEventListener('pointerup', e => this.up(e));
+    c.addEventListener('pointercancel', e => this.up(e));
+  }
+  pos(e) {
+    const r = this.c.getBoundingClientRect();
+    const pr = e.pointerType === 'pen' ? (e.pressure || .5) : .5;
+    return [Math.round((e.clientX - r.left) * this.w / r.width * 10) / 10,
+            Math.round((e.clientY - r.top) * this.h / r.height * 10) / 10,
+            Math.round(pr * 100) / 100];
+  }
+  events(e) { const l = e.getCoalescedEvents ? e.getCoalescedEvents() : []; return l.length ? l : [e]; }
+  down(e) {
+    if (e.pointerType === 'touch' && !S.tool.finger) return;   // 指はスクロール用
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (this.cur) return;
+    e.preventDefault();
+    try { this.c.setPointerCapture(e.pointerId); } catch (_) {}
+    this.pid = e.pointerId; this.before = this.strokes.slice();
+    const t = S.tool;
+    if (t.mode === 'lineErase') { this.cur = {lineErase:true}; this.eraseAt(this.pos(e)); return; }
+    this.renderBase();
+    this.cur = {t: t.mode, c: COLORS[t.color].hex, w: WIDTHS[t.width].v, p: []};
+    this.strokes.push(this.cur);
+    this.add(e); this.render();
+  }
+  add(e) { for (const ev of this.events(e)) this.cur.p.push(...this.pos(ev)); }
+  move(e) {
+    if (!this.cur || e.pointerId !== this.pid) return;
+    e.preventDefault();
+    if (this.cur.lineErase) { for (const ev of this.events(e)) this.eraseAt(this.pos(ev)); return; }
+    this.add(e); this.render();
+  }
+  up(e) {
+    if (!this.cur || e.pointerId !== this.pid) return;
+    const changed = this.cur.lineErase ? this.strokes.length !== this.before.length : true;
+    this.cur = null; this.pid = null;
+    if (changed) { pushUndo(this, this.before); this.onCommit(this.strokes); }
+    this.renderBase(); this.render();
+  }
+  eraseAt([x, y]) {
+    const r2 = 12 * 12; let hit = false;
+    for (let i = this.strokes.length - 1; i >= 0; i--) {
+      const s = this.strokes[i]; if (s.t === 'erase') continue;
+      for (let j = 0; j < s.p.length; j += 3) {
+        const dx = s.p[j] - x, dy = s.p[j+1] - y;
+        if (dx*dx + dy*dy < r2) { this.strokes.splice(i, 1); hit = true; break; }
+      }
+    }
+    if (hit) { this.renderBase(); this.render(); }
+  }
+  renderBase() {
+    this.bctx.clearRect(0, 0, this.w, this.h);
+    for (const s of this.strokes) if (s !== this.cur) drawStroke(this.bctx, s);
+  }
+  render() {
+    this.ctx.clearRect(0, 0, this.w, this.h);
+    this.ctx.drawImage(this.base, 0, 0, this.w, this.h);
+    if (this.cur && !this.cur.lineErase) drawStroke(this.ctx, this.cur);
+  }
+  set(strokes) { this.strokes = strokes; this.onCommit(strokes); this.renderBase(); this.render(); }
+}
+function pushUndo(ink, before) { S.undo.push({ink, strokes: before}); if (S.undo.length > 200) S.undo.shift(); S.redo = []; }
+function undo() { const a = S.undo.pop(); if (!a) return; S.redo.push({ink: a.ink, strokes: a.ink.strokes.slice()}); a.ink.set(a.strokes); }
+function redo() { const a = S.redo.pop(); if (!a) return; S.undo.push({ink: a.ink, strokes: a.ink.strokes.slice()}); a.ink.set(a.strokes); }
+
+function renderToolbar() {
+  const t = S.tool, tb = $('#toolbar');
+  tb.innerHTML =
+    MODES.map(m => `<button class="tool ${t.mode === m.id ? 'on' : ''}" data-mode="${m.id}"><i>${m.icon}</i>${m.name}</button>`).join('') +
+    '<span class="sep"></span>' +
+    COLORS.map((c, i) => `<button class="swatch ${t.color === i && !t.mode.includes('rase') ? 'on' : ''}" data-color="${i}" aria-label="${c.name}"><span style="background:${c.hex}"></span></button>`).join('') +
+    '<span class="sep"></span>' +
+    `<div class="seg">${WIDTHS.map((w, i) => `<button class="${t.width === i ? 'on' : ''}" data-width="${i}">${w.name}</button>`).join('')}</div>` +
+    '<span class="sep"></span>' +
+    `<button class="tool" data-act="undo"><i>↶</i>元に戻す</button><button class="tool" data-act="redo"><i>↷</i>やり直す</button>` +
+    '<span class="sep"></span>' +
+    `<button class="tool ${t.finger ? 'on' : ''}" data-act="finger"><i>☝︎</i>指でも書く</button>` +
+    '<span class="saved" id="saved" style="opacity:0"></span>';
+}
+$('#toolbar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const t = S.tool;
+  if (b.dataset.mode) t.mode = b.dataset.mode;
+  if (b.dataset.color) { t.color = +b.dataset.color; if (t.mode.includes('rase')) t.mode = 'pen'; }
+  if (b.dataset.width) t.width = +b.dataset.width;
+  if (b.dataset.act === 'undo') return undo();
+  if (b.dataset.act === 'redo') return redo();
+  if (b.dataset.act === 'finger') {
+    t.finger = !t.finger; localStorage.setItem('finger', t.finger ? '1' : '0');
+    S.inks.forEach(i => i.applyTouchMode());
+    toast(t.finger ? '指でも書けます（スクロールは用紙の外で）' : 'Apple Pencil だけで書きます（指でスクロール）');
+  }
+  renderToolbar();
+});
+
+/* ===================== カルテ用紙のテンプレート ===================== */
+const HEADS = {
+  front: `<path class="hr" d="M21 41C21 20 33 8 50 8C67 8 79 20 79 41C74 35 64 31 50 31C36 31 26 35 21 41Z"/>
+    <path class="ln" d="M21 41C21 60 26 78 36 88C42 94 46 96 50 96C54 96 58 94 64 88C74 78 79 60 79 41"/>
+    <path class="ln" d="M21 50C17 49 16 54 17 58C18 62 20 64 22 63M79 50C83 49 84 54 83 58C82 62 80 64 78 63"/>
+    <path class="ln" d="M31 47Q37 43 44 46M56 46Q63 43 69 47"/>
+    <path class="ln eye" d="M32 56Q38 59.5 44 56M56 56Q62 59.5 68 56"/>
+    <path class="ln" d="M48 71Q50 72.5 52 71"/>
+    <path class="lip" d="M43 80Q50 78 57 80Q50 86 43 80Z"/><path class="ln" d="M43 80Q50 81.5 57 80"/>
+    <path class="ln" d="M38 91C39 97 38 103 37 110M62 91C61 97 62 103 63 110"/>`,
+  back: `<path class="ln" d="M30 80C34 92 36 100 37 110M70 80C66 92 64 100 63 110"/>
+    <path class="ln" d="M21 54C16 52 15 60 17 66C18 70 20 71 22 70M79 54C84 52 85 60 83 66C82 70 80 71 78 70"/>
+    <path class="hr" d="M50 6C29 6 19 22 19 44C19 62 23 76 30 84C36 89 44 90 50 90C56 90 64 89 70 84C77 76 81 62 81 44C81 22 71 6 50 6Z"/>`,
+  side: `<path class="ln" d="M32 85C34 90 36 95 38 103M67 78C66 86 65 94 64 103"/>
+  <path class="hr" d="M17 30C21 16 37 9 56 9C75 9 87 22 87 42C87 58 80 70 68 78C66 72 63 68 60 64L55 58C53 52 52 48 51 44C44 37 31 33 17 30Z"/>
+  <path class="ln" d="M17 30C14 35 13 40 13.5 45C13.7 47 14.5 49 14.5 51C12.5 55 10 59 8 62.5C9 64.3 10.5 65.2 12.5 65.3C13 66.3 12.6 67.5 11.5 68.5C11 69.5 11.3 70.3 12.6 70.8C11.8 71.6 11.6 72.8 12.2 73.8C13 74.8 14.3 75.2 14.6 76C13.5 78 13 81 14.5 83.5C16 86 19.5 87.5 23.5 87C31 84.5 42 78.5 52 72"/>
+  <path class="ln brow" d="M17.5 44Q22 42.6 28 43.4"/>
+  <path class="ln thin" d="M21 49.6Q24.3 48.7 27.6 50"/>
+  <path class="ln eye" d="M20 51.4Q24 53.8 28.3 51.9"/>
+  <path class="ln thin" d="M12.7 70.8Q13.8 71 14.6 71.6"/>
+  <path class="sk" d="M52 49C55 45 61 46 61 53C61 59 58 64 55 66C53 67 52 66 52 64Z"/>
+  <path class="ln" d="M55 51C57.5 50 59 52.5 58 55.5C57.5 57 56 57.5 55.5 59"/>`,
+};
+const head = (k, x, y, w, h) => `<svg class="hd" x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 100 110">${HEADS[k]}</svg>`;
+function rules(x0, x1, y0, y1, sp) { let s = ''; for (let y = y0 + sp; y < y1; y += sp) s += `<line class="rule" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`; return s; }
+const svg = (w, h, inner) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${inner}</svg>`;
+
+/* ===================== カルテ画面 ===================== */
+function renderInfo(c) {
+  const a = age(c.birthday);
+  $('#k-title').textContent = `${c.name} 様`;
+  $('#k-info').innerHTML = `
+    <div class="row1">
+      <div class="nm"><small>カルテ番号 ${esc(c.memberNumber)}　${esc(c.kana)}</small><b>${esc(c.name)} 様</b></div>
+      <div class="rt">${c.phone ? '☎ ' + esc(c.phone) + '<br>' : ''}${c.birthday ? '誕生日 ' + fmtDate(c.birthday, false) + (a != null ? `（${a}歳）` : '') + '<br>' : ''}来店 ${visitsOf(c.id).length}回</div>
+    </div>
+    ${c.caution ? `<div class="caution">⚠ ${esc(c.caution)}</div>` : ''}
+    ${c.memo ? `<div class="memo">${esc(c.memo)}</div>` : ''}`;
+}
+
+function renderPaper(c) {
+  S.inks = []; S.undo = []; S.redo = [];
+  c.ink = c.ink || {name:[], comment:[], frontBack:[]};
+  c.ink.staff = c.ink.staff || [];
+  const paper = $('#paper');
+  paper.innerHTML = `
+    <div class="sec namerow">
+      <button class="mno" id="k-mno"><small>カルテ番号</small><b>${esc(c.memberNumber) || '未登録'}</b></button>
+      <div class="layer namecell" id="L-name">${svg(410, 80,
+        `<text class="lbl" x="12" y="18" style="font-size:11px">お名前</text>
+         <text class="lbl" x="398" y="18" text-anchor="end" style="font-size:10px;fill:#999">登録名：${esc(c.name)} 様</text>
+         <line x1="12" y1="66" x2="368" y2="66" stroke="#9e9e9e"/>
+         <text class="lbl" x="396" y="62" text-anchor="end" style="font-size:18px">様</text>`)}</div>
+      <div class="layer staffcell" id="L-staff">${svg(158, 80,
+        `<text class="lbl" x="12" y="18" style="font-size:11px">担当</text>
+         <line x1="12" y1="66" x2="146" y2="66" stroke="#9e9e9e"/>`)}</div>
+    </div>
+    <div class="sec">
+      <div class="chip">髪質・クセ・カットライン・来店時のコメント</div>
+      <div class="layer" id="L-comment" style="height:150px">${svg(720, 150, rules(20, 344, 0, 150, 28) + rules(376, 700, 0, 150, 28))}</div>
+    </div>
+    <div class="sec">
+      <div class="layer" id="L-fb" style="height:340px">${svg(720, 340,
+        `<text class="lbl" x="12" y="24">FRONT</text><text class="lbl" x="372" y="24">BACK</text>` +
+        head('front', 120, 32, 120, 132) + head('back', 480, 32, 120, 132) +
+        rules(20, 340, 172, 340, 28) + rules(380, 700, 172, 340, 28))}</div>
+    </div>
+    <div class="sec" id="visits"></div>`;
+  new Ink($('#L-name'), 410, 80, c.ink.name, a => { c.ink.name = a; saveCustomer(c); });
+  new Ink($('#L-staff'), 158, 80, c.ink.staff, a => { c.ink.staff = a; saveCustomer(c); });
+  new Ink($('#L-comment'), 720, 150, c.ink.comment, a => { c.ink.comment = a; saveCustomer(c); });
+  new Ink($('#L-fb'), 720, 340, c.ink.frontBack, a => { c.ink.frontBack = a; saveCustomer(c); });
+  $('#k-mno').onclick = () => $('#b-edit').click();
+  renderVisits(c);
+}
+
+/* 来店履歴：紙のカルテと同じく、いつも8つの記入欄（横顔つき）を表示。
+   書き始めた欄が自動で「来店記録」になります。8つ埋まったら次の8欄を追加できます。 */
+const SLOTS = 8;
+function assignSlots(c) {   // 古い形式の来店記録に欄番号を付ける
+  const vs = S.visits.filter(v => v.customerId === c.id);
+  const used = new Set(vs.filter(v => Number.isInteger(v.slot)).map(v => v.slot));
+  const todo = vs.filter(v => !Number.isInteger(v.slot)).sort((a, b) => (a.date + a.createdAt).localeCompare(b.date + b.createdAt));
+  let i = 0;
+  for (const v of todo) { while (used.has(i)) i++; v.slot = i; used.add(i); saveVisit(v); }
+}
+function slotHeader() {
+  return `<text class="lbl" x="66" y="25" style="font-size:16px">／</text>
+    <text class="lbl" x="104" y="25" style="font-size:16px">（</text>
+    <text class="lbl" x="202" y="25" style="font-size:16px">）</text>
+    <line x1="14" y1="33" x2="226" y2="33" stroke="#555" stroke-width="1"/>`;
+}
+function renderVisits(c) {
+  assignSlots(c);
+  S.inks = S.inks.filter(i => !i.isVisit);
+  const vs = S.visits.filter(v => v.customerId === c.id);
+  const bySlot = new Map(vs.map(v => [v.slot, v]));
+  const maxSlot = vs.reduce((m, v) => Math.max(m, v.slot), -1);
+  const pages = Math.max(1, Math.ceil((maxSlot + 1) / SLOTS), c.pages || 1);
+  const box = $('#visits');
+  box.innerHTML = '<div class="vgrid"></div>';
+  const grid = box.firstChild;
+  for (let i = 0; i < pages * SLOTS; i++) grid.append(slotCard(c, i, bySlot.get(i)));
+  refreshMore(c);
+}
+function slotCard(c, i, v) {
+  const card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = `
+    <div class="layer" style="height:196px">${svg(360, 196, slotHeader() + rules(14, 226, 33, 196, 26) + head('side', 236, 40, 110, 121))}</div>
+    <div class="strip"><span class="sd"></span><div class="ph"></div>
+      <button class="add" data-a="photo">＋写真</button><button class="add" data-a="text">✎ 文字</button></div>`;
+  // まだ書いていない欄は、最初に書いた時に来店記録を作る（記入日＝今日）
+  const ensure = async () => {
+    if (v) return v;
+    v = {id: uid(), customerId: c.id, slot: i, date: todayStr(), menu: '', staff: '', ink: [], createdAt: nowISO()};
+    S.visits.push(v); await saveVisit(v); renderInfo(c); updateStrip();
+    refreshMore(c);
+    return v;
+  };
+  const updateStrip = () => {
+    const sd = card.querySelector('.sd');
+    sd.textContent = v ? [fmtDate(v.date, false).replace(/^\d+年/, ''), v.menu, v.staff && '担当 ' + v.staff].filter(Boolean).join(' ') : '';
+  };
+  const ink = new Ink(card.querySelector('.layer'), 360, 196, v?.ink || [], async a => {
+    const vv = await ensure(); vv.ink = a; saveVisit(vv);
+  });
+  ink.isVisit = true;
+  card.querySelector('[data-a=photo]').onclick = async () => {
+    const vv = await ensure(); photoTarget = {c, v: vv, card}; $('#file-photo').value = ''; $('#file-photo').click();
+  };
+  card.querySelector('[data-a=text]').onclick = async () => { const vv = await ensure(); editVisit(c, vv); };
+  updateStrip();
+  if (v) renderPhotos(v, card);
+  return card;
+}
+function refreshMore(c) {   // 最後のページがほぼ埋まったら「8つ追加」ボタンを出す
+  const vs = S.visits.filter(v => v.customerId === c.id);
+  const pages = Math.max(1, Math.ceil((vs.reduce((m, v) => Math.max(m, v.slot), -1) + 1) / SLOTS), c.pages || 1);
+  const onLast = vs.filter(v => v.slot >= (pages - 1) * SLOTS);
+  const nearlyFull = onLast.length >= SLOTS - 2 || onLast.some(v => v.slot === pages * SLOTS - 1);
+  if (!$('#visits .morepage') && nearlyFull) {
+    const more = document.createElement('div'); more.className = 'morepage';
+    more.innerHTML = `<button class="btn">＋ 記入欄を8つ追加（${pages + 1}ページ目）</button>`;
+    more.firstChild.onclick = async () => { c.pages = pages + 1; await saveCustomer(c); renderVisits(c); };
+    $('#visits').append(more);
+  }
+}
+
+async function renderPhotos(v, card) {
+  const box = card.querySelector('.ph'); box.innerHTML = '';
+  const photos = (await byIndex('photos', 'visitId', v.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  for (const p of photos) {
+    const img = document.createElement('img'); img.src = p.data; img.alt = '写真';
+    img.onclick = () => viewPhoto(p, v, card);
+    box.append(img);
+  }
+}
+
+async function editVisit(c, v) {
+  const html = `
+    <p class="note">手書きは検索できないので、メニューや担当を文字でも入れておくと「カラー」などで検索できます（入れなくてもOK）。</p>
+    <label class="f">来店日<input id="v-date" type="date" value="${esc(v.date)}"></label>
+    <label class="f">メニュー<input id="v-menu" value="${esc(v.menu)}" placeholder="例：カット・カラー" autocomplete="off"></label>
+    <label class="f">担当スタッフ<input id="v-staff" value="${esc(v.staff)}" autocomplete="off"></label>`;
+  const p = openDlg('来店情報（文字入力）', html,
+    [{label:'この欄を空にする', cls:'danger left', value:'delete'}, {label:'キャンセル', value:'cancel'}, {label:'保存', cls:'primary', value:'save'}],
+    async act => {
+      if (act === 'delete') {
+        if (!confirm('この欄の手書き・写真・文字をすべて消して空の欄に戻します。元に戻せません。よろしいですか？')) return false;
+        await remove('photos', await keysByIndex('photos', 'visitId', v.id));
+        await remove('visits', [v.id]);
+        S.visits = S.visits.filter(x => x.id !== v.id);
+      } else if (act === 'save') {
+        v.date = $('#v-date').value || todayStr();
+        v.menu = $('#v-menu').value.trim(); v.staff = $('#v-staff').value.trim();
+        await saveVisit(v);
+      }
+      return true;
+    });
+  setTimeout(() => $('#v-menu')?.focus(), 50);
+  const r = await p;
+  if (r === 'save' || r === 'delete') { renderVisits(c); renderInfo(c); }
+}
+
+// 写真（カメラ・写真ライブラリ）
+let photoTarget = null;
+function resizeImage(file, max = 1600) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.naturalWidth * s); cv.height = Math.round(img.naturalHeight * s);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(url); res(cv.toDataURL('image/jpeg', .8));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('画像を読み込めませんでした')); };
+    img.src = url;
+  });
+}
+$('#file-photo').addEventListener('change', async e => {
+  if (!photoTarget) return;
+  const {v, card} = photoTarget;
+  for (const f of e.target.files) {
+    try { await put('photos', {id: uid(), visitId: v.id, data: await resizeImage(f), createdAt: nowISO()}); }
+    catch (err) { alert(err.message); }
+  }
+  renderPhotos(v, card);
+});
+async function viewPhoto(p, v, card) {
+  const r = await openDlg(fmtDate(v.date) + ' の写真', `<img class="bigimg" src="${p.data}" alt="写真">`,
+    [{label:'削除', cls:'danger left', value:'delete'}, {label:'閉じる', cls:'primary', value:'close'}],
+    async act => act !== 'delete' || confirm('この写真を削除しますか？'));
+  if (r === 'delete') { await remove('photos', [p.id]); renderPhotos(v, card); }
+}
+
+/* ===================== バックアップ ===================== */
+async function makeBackup() {
+  const photos = await getAll('photos');
+  const customers = (await getAll('customers')).map(c => ({
+    ...c,
+    visits: S.visits.filter(v => v.customerId === c.id).map(v => ({...v, photos: photos.filter(p => p.visitId === v.id)})),
+  }));
+  return {app: 'salon-karte', version: 1, exportedAt: nowISO(), settings: {nextNumber: nextNumber()}, customers};
+}
+async function restoreBackup(data) {
+  if (data?.app !== 'salon-karte' || !Array.isArray(data.customers)) throw new Error('カルテのバックアップファイルではありません');
+  // 置き換えるお客様の古い来店記録・写真を先に調べる
+  const oldVisitIds = S.visits.filter(v => data.customers.some(c => c.id === v.customerId)).map(v => v.id);
+  const oldPhotoIds = [];
+  for (const id of oldVisitIds) oldPhotoIds.push(...await keysByIndex('photos', 'visitId', id));
+  const t = db.transaction(['customers', 'visits', 'photos'], 'readwrite');
+  const cs = t.objectStore('customers'), vs = t.objectStore('visits'), ps = t.objectStore('photos');
+  oldPhotoIds.forEach(id => ps.delete(id));
+  oldVisitIds.forEach(id => vs.delete(id));
+  for (const c of data.customers) {
+    const {visits = [], ...cust} = c; cs.put(cust);
+    for (const v of visits) { const {photos = [], ...vis} = v; vs.put(vis); photos.forEach(p => ps.put(p)); }
+  }
+  await doneP(t);
+  if (+data.settings?.nextNumber > nextNumber()) setNextNumber(+data.settings.nextNumber);
+  await loadAll();
+  return data.customers.length;
+}
+async function exportBackup() {
+  const data = await makeBackup();
+  const d = new Date();
+  const name = `カルテバックアップ_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
+  const file = new File([JSON.stringify(data)], name, {type: 'application/json'});
+  try {
+    if (navigator.canShare && navigator.canShare({files: [file]})) {
+      await navigator.share({files: [file], title: name});   // 「"ファイル"に保存」で iCloud Drive へ
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
+    localStorage.setItem('lastBackupAt', String(Date.now()));
+    toast('バックアップを書き出しました');
+    return true;
+  } catch (e) {
+    if (e.name !== 'AbortError') alert('バックアップできませんでした：' + e.message);
+    return false;
+  }
+}
+async function openBackup() {
+  const last = +localStorage.getItem('lastBackupAt') || 0;
+  let usage = '';
+  try { const est = await navigator.storage.estimate(); usage = (est.usage / 1048576).toFixed(1) + ' MB'; } catch (_) {}
+  let persisted = '不明';
+  try { persisted = (await navigator.storage.persisted()) ? '保護されています' : '通常'; } catch (_) {}
+  const html = `
+    <div class="kv"><span>カルテ数</span><b>${S.customers.length}件</b></div>
+    <div class="kv"><span>来店記録</span><b>${S.visits.length}件</b></div>
+    <div class="kv"><span>使用容量</span><b>${usage || '—'}</b></div>
+    <div class="kv"><span>データの保護</span><b>${persisted}</b></div>
+    <label class="f" style="margin-top:4px">次のカルテ番号（新規作成で自動で入る番号）
+      <input id="s-next" inputmode="numeric" value="${nextNumber()}"></label>
+    <div class="kv"><span>最終バックアップ</span><b>${last ? new Date(last).toLocaleString('ja-JP') : 'まだありません'}</b></div>
+    <p class="note">「書き出す」を押したら、出てきたメニューで<b>「"ファイル"に保存」→ iCloud Drive</b> を選んでください。
+    iPadの中だけに置くと、iPadの故障・紛失・アイコン削除のときに一緒に消えてしまいます。<b>週に1回</b>がおすすめです。</p>
+    <p class="note">「復元」は、同じお客様のカルテをバックアップの内容に置き換えます。バックアップに無いカルテはそのまま残ります。</p>`;
+  const r = await openDlg('バックアップ・設定', html,
+    [{label:'バックアップから復元', cls:'left', value:'import'}, {label:'閉じる', value:'close'}, {label:'バックアップを書き出す', cls:'primary', value:'export'}],
+    async act => {
+      const n = $('#s-next').value.trim();
+      if (/^\d+$/.test(n) && +n !== nextNumber()) { setNextNumber(+n); toast(`次のカルテ番号を ${n} にしました`); }
+      if (act === 'export') { await exportBackup(); return true; }
+      if (act === 'import') {
+        if (!confirm('バックアップから復元しますか？\n同じお客様のカルテは、バックアップした時点の内容に戻ります。')) return false;
+        $('#file-backup').value = ''; $('#file-backup').click();
+      }
+      return true;
+    });
+  renderSearch();
+}
+$('#file-backup').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const n = await restoreBackup(JSON.parse(await f.text()));
+    alert(`${n}件のカルテを復元しました`);
+  } catch (err) { alert('復元できませんでした：' + err.message); }
+  route();
+});
+
+/* ===================== 画面の切り替え ===================== */
+function route() {
+  const m = location.hash.match(/^#\/c\/(.+)$/);
+  const c = m && S.customers.find(x => x.id === decodeURIComponent(m[1]));
+  if (c) {
+    S.current = c;
+    $('#v-search').hidden = true; $('#v-karte').hidden = false;
+    renderToolbar(); renderInfo(c); renderPaper(c);
+    window.scrollTo(0, 0);
+  } else {
+    S.current = null; S.inks = []; S.undo = []; S.redo = [];
+    $('#v-karte').hidden = true; $('#v-search').hidden = false;
+    $('#paper').innerHTML = '';
+    renderSearch();
+  }
+}
+window.addEventListener('hashchange', route);
+$('#b-back').onclick = () => { location.hash = '#/'; };
+$('#b-edit').onclick = async () => {
+  const c = S.current; if (!c) return;
+  const r = await editCustomer(c);
+  if (r === 'deleted') location.hash = '#/';
+  else if (r) { renderInfo(c); renderPaper(c); }
+};
+$('#b-new').onclick = async () => { const c = await editCustomer(null); if (c) location.hash = '#/c/' + c.id; };
+$('#empty').addEventListener('click', e => { if (e.target.closest('[data-new]')) $('#b-new').click(); });
+$('#b-backup').onclick = openBackup;
+$('#banner').onclick = openBackup;
+$('#q').addEventListener('input', renderSearch);
+$('#q-clear').onclick = () => { $('#q').value = ''; renderSearch(); $('#q').focus(); };
+$('#sort').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.sort = b.dataset.v; localStorage.setItem('sort', S.sort); renderSearch();
+});
+
+/* ===================== 起動 ===================== */
+(async () => {
+  try {
+    db = await openDB();
+    await loadAll();
+  } catch (e) {
+    document.body.innerHTML = `<div class="wrap"><div class="empty"><b>データを開けませんでした</b>${esc(e.message)}<br>Safariのプライベートモードでは使えません。</div></div>`;
+    return;
+  }
+  // データを消されにくくする（ホーム画面から開くと許可されやすい）
+  try { if (navigator.storage?.persist) await navigator.storage.persist(); } catch (_) {}
+  route();
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
