@@ -215,7 +215,7 @@ dialog.wide{width:min(1000px,96vw)}
 <input type="file" id="file-photo" accept="image/*" multiple hidden>
 <input type="file" id="file-backup" accept=".json,application/json" hidden>
 <input type="file" id="file-arch" accept="image/*" multiple hidden>
-<input type="file" id="file-import" accept="image/*,.zip,application/zip" multiple hidden>
+<input type="file" id="file-import" multiple hidden>
 
 <script>
 'use strict';
@@ -947,7 +947,8 @@ async function openImport() {
     [{label:'キャンセル', value:'cancel'}, {label:'画像を選ぶ', value:'images'}, {label:'zipを選ぶ', cls:'primary', value:'zip'}]);
   if (r !== 'images' && r !== 'zip') return;
   const inp = $('#file-import');
-  inp.accept = r === 'zip' ? '.zip,application/zip' : 'image/*';
+  // iPadでは accept に zip を指定すると灰色で選べないことがあるため、zip の時は種類を絞らない
+  if (r === 'zip') inp.removeAttribute('accept'); else inp.accept = 'image/*';
   inp.multiple = r !== 'zip';
   inp.value = ''; inp.click();
 }
@@ -963,7 +964,7 @@ $('#file-import').addEventListener('change', async e => {
       } else if (isImageName(f.name)) items.push({fileName: f.name, get: async () => f});
     }
   } catch (err) { alert('読み込めませんでした：' + err.message); return; }
-  if (!items.length) { alert('JPGの画像が見つかりませんでした'); return; }
+  if (!items.length) { alert('JPGの画像が見つかりませんでした。\nzipファイル、またはJPGの画像を選んでください。'); return; }
   items.sort((a, b) => byFile(a.fileName, b.fileName));
 
   // お客様ごとにまとめる
