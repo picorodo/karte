@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -21,7 +21,14 @@
 html,body{margin:0;background:var(--bg);color:#111;
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
   -webkit-text-size-adjust:100%}
-body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior-y:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior-y:none;touch-action:manipulation}
+/* 拡大中も道具バーを画面の上に固定 */
+/* カルテ画面：上の道具バーは固定、下の用紙だけが動く・拡大する */
+#v-karte{display:flex;flex-direction:column;height:100vh;height:100dvh}
+#v-karte .top{position:relative;flex:none}
+#scroller{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--bg)}
+#zoomwrap{position:relative}
+.zoomhint{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom) + 18px);z-index:30;background:rgba(30,30,30,.88);color:#fff;border:0;border-radius:24px;padding:12px 18px;font-size:16px;font-weight:600}
 input,textarea{-webkit-user-select:text;user-select:text;font:inherit;font-size:17px}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -83,7 +90,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .saved{font-size:12px;color:var(--muted);flex:none;width:90px;transition:opacity .4s}
 
 /* ── カルテ用紙 ── */
-.page{width:720px;margin:16px auto 120px}
+.page{width:720px;margin:0;padding:16px 0 120px;transform-origin:0 0}
 .info{background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:14px}
 .info .row1{display:flex;justify-content:space-between;gap:16px}
 .info .nm small{color:var(--muted);font-size:13px;display:block}
@@ -205,10 +212,11 @@ dialog.wide{width:min(1000px,96vw)}
     </div>
     <div class="toolbar" id="toolbar"></div>
   </div>
-  <div class="page">
+  <button class="zoomhint" id="b-unzoom" hidden>元の大きさに戻す</button>
+  <div id="scroller"><div id="zoomwrap"><div class="page" id="page">
     <div class="info" id="k-info"></div>
     <div class="paper" id="paper"></div>
-  </div>
+  </div></div></div>
 </section>
 
 <dialog id="dlg"></dialog>
@@ -236,6 +244,7 @@ const MODES = [
   {id:'erase', name:'消しゴム', icon:'◌'}, {id:'lineErase', name:'線ごと消す', icon:'⌫'},
 ];
 const BACKUP_DAYS = 7;
+const APP_VERSION = '2026-12-19 版C（拡大・縮小）';
 
 // ── 小さな道具 ──
 const $ = s => document.querySelector(s);
@@ -484,25 +493,41 @@ function drawStroke(ctx, s) {
 class Ink {
   constructor(host, w, h, strokes, onCommit) {
     this.w = w; this.h = h; this.strokes = strokes || []; this.onCommit = onCommit; this.cur = null;
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    const mk = () => { const c = document.createElement('canvas'); c.width = Math.round(w*dpr); c.height = Math.round(h*dpr); const x = c.getContext('2d'); x.scale(dpr, dpr); return [c, x]; };
+    this.res = Math.min(window.devicePixelRatio || 1, 3);
+    const mk = () => { const c = document.createElement('canvas'); const x = c.getContext('2d'); return [c, x]; };
     [this.c, this.ctx] = mk(); [this.base, this.bctx] = mk();
+    this.sizeCanvases();
     this.c.className = 'ink'; this.c.style.width = w + 'px'; this.c.style.height = h + 'px';
     host.append(this.c);
     this.bind(); this.applyTouchMode(); this.renderBase(); this.render();
     S.inks.push(this);
   }
+  sizeCanvases() {
+    for (const [c, x] of [[this.c, this.ctx], [this.base, this.bctx]]) {
+      c.width = Math.round(this.w * this.res); c.height = Math.round(this.h * this.res);
+      x.setTransform(this.res, 0, 0, this.res, 0, 0);
+    }
+  }
+  // 拡大した時に、手書きの線をくっきり描き直す
+  setRes(r) {
+    if (Math.abs(r - this.res) < .25 || this.cur) return;
+    this.res = r; this.sizeCanvases(); this.renderBase(); this.render();
+  }
+  // 指でつまんで拡大・縮小できるようにする（指で書くモードでも2本指なら拡大）
   applyTouchMode() { this.c.style.touchAction = S.tool.finger ? 'none' : 'pan-x pan-y'; }
   bind() {
     const c = this.c;
     // Apple Pencil で書いている時に画面がスクロールしないようにする
-    const block = e => { if (S.tool.finger || [...e.touches].some(t => t.touchType === 'stylus')) e.preventDefault(); };
+    const block = e => {
+      if ([...e.touches].some(t => t.touchType === 'stylus')) e.preventDefault();
+      else if (S.tool.finger && e.touches.length === 1) e.preventDefault();   // 2本指の時は拡大・縮小に使う
+    };
     c.addEventListener('touchstart', block, {passive:false});
     c.addEventListener('touchmove', block, {passive:false});
     c.addEventListener('pointerdown', e => this.down(e));
     c.addEventListener('pointermove', e => this.move(e));
     c.addEventListener('pointerup', e => this.up(e));
-    c.addEventListener('pointercancel', e => this.up(e));
+    c.addEventListener('pointercancel', e => (e.pointerType === 'touch' ? this.abort(e) : this.up(e)));
   }
   pos(e) {
     const r = this.c.getBoundingClientRect();
@@ -513,7 +538,7 @@ class Ink {
   }
   events(e) { const l = e.getCoalescedEvents ? e.getCoalescedEvents() : []; return l.length ? l : [e]; }
   down(e) {
-    if (e.pointerType === 'touch' && !S.tool.finger) return;   // 指はスクロール用
+    if (e.pointerType === 'touch' && (!S.tool.finger || Ink.touches.size > 1)) return;   // 指はスクロール・拡大用
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (this.cur) return;
     e.preventDefault();
@@ -540,6 +565,12 @@ class Ink {
     if (changed) { pushUndo(this, this.before); this.onCommit(this.strokes); }
     this.renderBase(); this.render();
   }
+  // 2本目の指が触れたら、書きかけの線を取り消す（拡大・縮小の操作なので）
+  abort(e) {
+    if (!this.cur || (e && e.pointerId !== this.pid)) return;
+    if (this.cur.lineErase) this.strokes = this.before; else this.strokes.pop();
+    this.cur = null; this.pid = null; this.renderBase(); this.render();
+  }
   eraseAt([x, y]) {
     const r2 = 12 * 12; let hit = false;
     for (let i = this.strokes.length - 1; i >= 0; i--) {
@@ -562,6 +593,13 @@ class Ink {
   }
   set(strokes) { this.strokes = strokes; this.onCommit(strokes); this.renderBase(); this.render(); }
 }
+Ink.touches = new Set();   // 画面に触れている指の数（2本以上なら拡大・縮小の操作）
+document.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  Ink.touches.add(e.pointerId);
+  if (Ink.touches.size > 1) S.inks.forEach(i => i.abort());
+}, true);
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, e => Ink.touches.delete(e.pointerId), true);
 function pushUndo(ink, before) { S.undo.push({ink, strokes: before}); if (S.undo.length > 200) S.undo.shift(); S.redo = []; }
 function undo() { const a = S.undo.pop(); if (!a) return; S.redo.push({ink: a.ink, strokes: a.ink.strokes.slice()}); a.ink.set(a.strokes); }
 function redo() { const a = S.redo.pop(); if (!a) return; S.undo.push({ink: a.ink, strokes: a.ink.strokes.slice()}); a.ink.set(a.strokes); }
@@ -595,6 +633,76 @@ $('#toolbar').addEventListener('click', e => {
   }
   renderToolbar();
 });
+
+/* ===================== 拡大・縮小（2本指でつまむ・広げる） ===================== */
+const Z = {z: 1, min: 1, max: 4};
+function layoutZoom() {
+  const page = $('#page'), wrap = $('#zoomwrap'), sc = $('#scroller');
+  if (!page || $('#v-karte').hidden) return;
+  const z = Z.z, w = 720 * z;
+  wrap.style.width = w + 'px';
+  wrap.style.height = page.offsetHeight * z + 'px';
+  wrap.style.marginLeft = Math.max(0, (sc.clientWidth - w) / 2) + 'px';
+  page.style.transform = z === 1 ? '' : `scale(${z})`;
+  $('#b-unzoom').hidden = z <= 1.01;
+}
+// 指の間の点が、拡大しても同じ場所に来るように拡大する
+function zoomAt(nz, from, to) {
+  const sc = $('#scroller'), wrap = $('#zoomwrap');
+  const r = wrap.getBoundingClientRect();
+  const cx = (from.x - r.left) / Z.z, cy = (from.y - r.top) / Z.z;
+  Z.z = Math.max(Z.min, Math.min(Z.max, nz));
+  layoutZoom();
+  const r2 = wrap.getBoundingClientRect();
+  sc.scrollLeft += r2.left + cx * Z.z - to.x;
+  sc.scrollTop += r2.top + cy * Z.z - to.y;
+}
+function resetZoom() {
+  const sc = $('#scroller'), r = sc.getBoundingClientRect();
+  const c = {x: r.left + r.width / 2, y: r.top + r.height / 2};
+  zoomAt(1, c, c); sharpenInks();
+}
+let pinch = null;
+const tdist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+const tmid = (a, b) => ({x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2});
+document.addEventListener('touchstart', e => {
+  if ($('#v-karte').hidden || e.touches.length !== 2) return;
+  if ([...e.touches].some(t => t.touchType === 'stylus')) return;
+  const [a, b] = e.touches;
+  pinch = {d: tdist(a, b), z: Z.z, m: tmid(a, b)};
+  S.inks.forEach(i => i.abort());
+  e.preventDefault();
+}, {passive: false});
+document.addEventListener('touchmove', e => {
+  if (!pinch || e.touches.length < 2) return;
+  e.preventDefault();
+  const [a, b] = e.touches, m = tmid(a, b);
+  zoomAt(pinch.z * tdist(a, b) / pinch.d, pinch.m, m);
+  pinch.m = m;
+}, {passive: false});
+const endPinch = e => { if (pinch && e.touches.length < 2) { pinch = null; clearTimeout(endPinch.t); endPinch.t = setTimeout(sharpenInks, 150); } };
+document.addEventListener('touchend', endPinch);
+document.addEventListener('touchcancel', endPinch);
+// Safari が自分で画面ごと拡大しないようにする
+for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, e => e.preventDefault());
+window.addEventListener('resize', () => layoutZoom());
+if (window.ResizeObserver) new ResizeObserver(() => layoutZoom()).observe(document.getElementById('page'));
+
+// 拡大した時に、見えている手書き欄だけ線をくっきり描き直す
+function sharpenInks() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3), k = Math.min(Z.z, 3);
+  const v = $('#scroller').getBoundingClientRect();
+  for (const ink of S.inks) {
+    const r = ink.c.getBoundingClientRect();
+    const visible = r.right > v.left && r.left < v.right && r.bottom > v.top && r.top < v.bottom;
+    let res = visible && k > 1.05 ? dpr * k : dpr;
+    res = Math.min(res, Math.sqrt(6e6 / (ink.w * ink.h)));   // メモリを使いすぎないよう上限
+    ink.setRes(res);
+  }
+}
+let scrollT;
+$('#scroller').addEventListener('scroll', () => { if (Z.z > 1.05) { clearTimeout(scrollT); scrollT = setTimeout(sharpenInks, 200); } });
+$('#b-unzoom').onclick = resetZoom;
 
 /* ===================== カルテ用紙のテンプレート ===================== */
 const HEADS = {
@@ -1107,6 +1215,7 @@ async function openBackup() {
   let persisted = '不明';
   try { persisted = (await navigator.storage.persisted()) ? '保護されています' : '通常'; } catch (_) {}
   const html = `
+    <div class="kv"><span>アプリのバージョン</span><b>${APP_VERSION}</b></div>
     <div class="kv"><span>カルテ数</span><b>${S.customers.length}件</b></div>
     <div class="kv"><span>来店記録</span><b>${S.visits.length}件</b></div>
     <div class="kv"><span>使用容量</span><b>${usage || '—'}</b></div>
@@ -1152,7 +1261,7 @@ function route() {
     S.current = c;
     $('#v-search').hidden = true; $('#v-karte').hidden = false;
     renderToolbar(); renderInfo(c); renderPaper(c);
-    window.scrollTo(0, 0);
+    Z.z = 1; layoutZoom(); $('#scroller').scrollTo(0, 0);
   } else {
     S.current = null; S.inks = []; S.undo = []; S.redo = [];
     $('#v-karte').hidden = true; $('#v-search').hidden = false;
