@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#f7f7f7">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
 <title>カルテ</title>
 <style>
 :root{
@@ -130,7 +131,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .dlg{display:flex;flex-direction:column;max-height:90vh}
 .dlg h2{margin:0;padding:16px 20px 8px;font-size:19px}
 .dlg-body{padding:4px 20px 8px;overflow-y:auto}
-.dlg-btns{display:flex;gap:10px;justify-content:flex-end;padding:12px 20px 16px;border-top:1px solid #eee}
+.dlg-btns{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;padding:12px 20px 16px;border-top:1px solid #eee}
 .dlg-btns .left{margin-right:auto}
 .f{display:block;margin:10px 0;font-size:14px;color:#444}
 .f input,.f textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;border:1px solid #ccc;border-radius:10px;background:#fff;color:#111}
@@ -141,6 +142,22 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .err{color:var(--danger);font-weight:600;min-height:1em;margin:6px 0 0}
 .note{font-size:13px;color:var(--muted);line-height:1.6}
 .bigimg{width:100%;max-height:70vh;object-fit:contain;background:#000;border-radius:8px;display:block}
+.arch{margin-top:12px;border-top:1px solid #eee;padding-top:10px}
+.arch .hd2{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;margin-bottom:8px}
+.arch .row{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.arch img{height:96px;width:auto;border:1px solid #ccc;border-radius:4px;flex:none;background:#f4f4f4;min-width:60px}
+dialog.wide{width:min(1000px,96vw)}
+.zoombox{overflow:auto;max-height:68vh;background:#333;border-radius:8px;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
+.zoombox img{display:block;margin:0 auto;width:100%}
+.imp-tbl{width:100%;border-collapse:collapse;font-size:14px}
+.imp-tbl th{text-align:left;color:#666;font-weight:600;padding:6px 4px;border-bottom:1px solid #ddd;position:sticky;top:0;background:#fff}
+.imp-tbl td{padding:4px;border-bottom:1px solid #f0f0f0;vertical-align:middle}
+.imp-tbl input{width:100%;padding:6px 8px;border:1px solid #ccc;border-radius:6px;font-size:15px}
+.imp-tbl .fn{font-size:11px;color:#888;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:11px;padding:2px 6px;border-radius:6px;white-space:nowrap}
+.tag.new{background:#e7f6ec;color:#1a7f3c}.tag.add{background:#e8efff;color:#2f5fd0}
+.bar2{height:10px;background:#eee;border-radius:5px;overflow:hidden;margin:12px 0}
+.bar2 span{display:block;height:100%;background:var(--accent);width:0;transition:width .2s}
 .kv{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee}
 .toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:rgba(30,30,30,.92);color:#fff;
   padding:12px 20px;border-radius:12px;z-index:99;font-weight:600;transition:opacity .3s}
@@ -197,6 +214,8 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 <dialog id="dlg"></dialog>
 <input type="file" id="file-photo" accept="image/*" multiple hidden>
 <input type="file" id="file-backup" accept=".json,application/json" hidden>
+<input type="file" id="file-arch" accept="image/*" multiple hidden>
+<input type="file" id="file-import" accept="image/*,.zip,application/zip" multiple hidden>
 
 <script>
 'use strict';
@@ -256,12 +275,15 @@ function norm(s) {
 let db;
 function openDB() {
   return new Promise((res, rej) => {
-    const r = indexedDB.open('salon-karte', 1);
+    const r = indexedDB.open('salon-karte', 2);
     r.onupgradeneeded = () => {
       const d = r.result;
       if (!d.objectStoreNames.contains('customers')) d.createObjectStore('customers', {keyPath:'id'});
       if (!d.objectStoreNames.contains('visits')) d.createObjectStore('visits', {keyPath:'id'}).createIndex('customerId', 'customerId');
       if (!d.objectStoreNames.contains('photos')) d.createObjectStore('photos', {keyPath:'id'}).createIndex('visitId', 'visitId');
+      // 昔の紙カルテ（JPG）：一覧用の情報と、画像本体を分けて保存
+      if (!d.objectStoreNames.contains('archives')) d.createObjectStore('archives', {keyPath:'id'}).createIndex('customerId', 'customerId');
+      if (!d.objectStoreNames.contains('archiveImages')) d.createObjectStore('archiveImages', {keyPath:'id'});
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
@@ -283,7 +305,7 @@ async function remove(store, ids) {
 
 /* ===================== 状態 ===================== */
 const S = {
-  customers: [], visits: [],
+  customers: [], visits: [], archives: [],
   sort: localStorage.getItem('sort') || 'recent',
   tool: {mode:'pen', color:0, width:1, finger: localStorage.getItem('finger') === '1'},
   current: null, inks: [], undo: [], redo: [],
@@ -291,7 +313,12 @@ const S = {
 async function loadAll() {
   S.customers = await getAll('customers');
   S.visits = await getAll('visits');
+  S.archives = await getAll('archives');
 }
+const fileKey = n => n.replace(/\.[^.]+$/, '');
+const byFile = (a, b) => fileKey(a).localeCompare(fileKey(b), 'ja', {numeric:true});
+const dispName = c => c.name ? c.name + ' 様' : '（名前未登録）';
+const archivesOf = id => S.archives.filter(a => a.customerId === id).sort((a, b) => byFile(a.fileName, b.fileName));
 const visitsOf = id => S.visits.filter(v => v.customerId === id).sort((a, b) => (b.date + b.createdAt).localeCompare(a.date + a.createdAt));
 const lastVisit = c => visitsOf(c.id)[0]?.date || '';
 async function saveCustomer(c) { c.updatedAt = nowISO(); await put('customers', c); }
@@ -338,7 +365,7 @@ function renderSearch() {
     const li = document.createElement('li');
     li.innerHTML = `
       <div class="no"><small>カルテ番号</small><b>${esc(c.memberNumber) || '—'}</b></div>
-      <div class="who"><small>${esc(c.kana)}</small><b>${esc(c.name)} 様</b>${c.caution ? '<span class="warn">⚠ 注意事項あり</span>' : ''}</div>
+      <div class="who"><small>${esc(c.kana)}</small><b>${esc(dispName(c))}</b>${c.caution ? '<span class="warn">⚠ 注意事項あり</span>' : ''}</div>
       <div class="meta">${c.phone ? esc(c.phone) + '<br>' : ''}${lv ? '最終来店 ' + fmtDate(lv, false) : '来店記録なし'}</div>`;
     li.onclick = () => location.hash = '#/c/' + c.id;
     ul.append(li);
@@ -407,7 +434,7 @@ async function editCustomer(c) {
     const no = $('#f-no').value.trim(), name = $('#f-name').value.trim();
     const err = $('#f-err');
     if (!no) { err.textContent = 'カルテ番号を入力してください'; return false; }
-    if (!name) { err.textContent = 'お名前を入力してください'; return false; }
+    if (!name && isNew) { err.textContent = 'お名前を入力してください'; return false; }
     const dup = S.customers.find(x => x.memberNumber === no && x.id !== c?.id);
     if (dup && !confirm(`カルテ番号「${no}」は、すでに「${dup.name}」様のカルテで使われています。\n同じ番号で保存しますか？`)) return false;
     const t = c || {id: uid(), createdAt: nowISO(), ink: {name:[], staff:[], comment:[], frontBack:[]}};
@@ -426,6 +453,9 @@ async function deleteCustomer(c) {
   const vs = visitsOf(c.id);
   for (const v of vs) await remove('photos', await keysByIndex('photos', 'visitId', v.id));
   await remove('visits', vs.map(v => v.id));
+  const ar = archivesOf(c.id).map(a => a.id);
+  await remove('archives', ar); await remove('archiveImages', ar);
+  S.archives = S.archives.filter(a => a.customerId !== c.id);
   await remove('customers', [c.id]);
   S.visits = S.visits.filter(v => v.customerId !== c.id);
   S.customers = S.customers.filter(x => x.id !== c.id);
@@ -596,14 +626,54 @@ const svg = (w, h, inner) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} 
 /* ===================== カルテ画面 ===================== */
 function renderInfo(c) {
   const a = age(c.birthday);
-  $('#k-title').textContent = `${c.name} 様`;
+  $('#k-title').textContent = c.name ? `${c.name} 様` : `カルテ番号 ${c.memberNumber}`;
   $('#k-info').innerHTML = `
     <div class="row1">
-      <div class="nm"><small>カルテ番号 ${esc(c.memberNumber)}　${esc(c.kana)}</small><b>${esc(c.name)} 様</b></div>
+      <div class="nm"><small>カルテ番号 ${esc(c.memberNumber)}　${esc(c.kana)}</small><b>${esc(dispName(c))}</b></div>
       <div class="rt">${c.phone ? '☎ ' + esc(c.phone) + '<br>' : ''}${c.birthday ? '誕生日 ' + fmtDate(c.birthday, false) + (a != null ? `（${a}歳）` : '') + '<br>' : ''}来店 ${visitsOf(c.id).length}回</div>
     </div>
     ${c.caution ? `<div class="caution">⚠ ${esc(c.caution)}</div>` : ''}
-    ${c.memo ? `<div class="memo">${esc(c.memo)}</div>` : ''}`;
+    ${c.memo ? `<div class="memo">${esc(c.memo)}</div>` : ''}
+    <div class="arch"><div class="hd2">過去のカルテ（${archivesOf(c.id).length}枚）<span style="flex:1"></span>
+      <button class="btn small" id="b-addarch">＋ 画像を追加</button></div>
+      <div class="row" id="arch-row">${archivesOf(c.id).length ? '' : '<span class="muted">昔の紙カルテの画像はありません</span>'}</div></div>`;
+  $('#b-addarch').onclick = () => { archTarget = c; $('#file-arch').value = ''; $('#file-arch').click(); };
+  renderArchThumbs(c);
+}
+async function renderArchThumbs(c) {
+  const row = $('#arch-row'); if (!row) return;
+  const list = archivesOf(c.id);
+  for (const [i, a] of list.entries()) {
+    const img = document.createElement('img'); img.alt = a.fileName; img.title = a.fileName;
+    img.onclick = () => viewArchive(c, i);
+    row.append(img);
+    reqP(db.transaction('archiveImages').objectStore('archiveImages').get(a.id)).then(r => { if (r) img.src = r.data; });
+  }
+}
+async function viewArchive(c, i) {
+  const list = archivesOf(c.id); const a = list[i]; if (!a) return;
+  const r0 = await reqP(db.transaction('archiveImages').objectStore('archiveImages').get(a.id));
+  let zoom = 1;
+  const html = `<div class="muted" style="margin-bottom:6px">${esc(a.fileName)}　（${i + 1} / ${list.length}）</div>
+    <div class="zoombox" id="zb"><img id="zimg" src="${r0?.data || ''}" alt=""></div>
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:8px">
+      <button type="button" class="btn small" id="z-out">－ 縮小</button><button type="button" class="btn small" id="z-in">＋ 拡大</button></div>`;
+  const btns = [{label:'削除', cls:'danger left', value:'delete'}];
+  if (i > 0) btns.push({label:'‹ 前', value:'prev'});
+  if (i < list.length - 1) btns.push({label:'次 ›', value:'next'});
+  btns.push({label:'閉じる', cls:'primary', value:'close'});
+  $('#dlg').classList.add('wide');
+  const p = openDlg('過去のカルテ', html, btns, async act => act !== 'delete' || confirm('この画像を削除しますか？\n（SDカードなどの元のファイルは消えません）'));
+  const setZ = z => { zoom = Math.max(1, Math.min(4, z)); $('#zimg').style.width = (zoom * 100) + '%'; };
+  $('#z-in').onclick = () => setZ(zoom + 1); $('#z-out').onclick = () => setZ(zoom - 1);
+  $('#zimg').ondblclick = () => setZ(zoom >= 2 ? 1 : 2.5);
+  const r = await p;
+  $('#dlg').classList.remove('wide');
+  if (r === 'delete') {
+    await remove('archives', [a.id]); await remove('archiveImages', [a.id]);
+    S.archives = S.archives.filter(x => x.id !== a.id); renderInfo(c);
+  } else if (r === 'prev') viewArchive(c, i - 1);
+  else if (r === 'next') viewArchive(c, i + 1);
 }
 
 function renderPaper(c) {
@@ -616,7 +686,7 @@ function renderPaper(c) {
       <button class="mno" id="k-mno"><small>カルテ番号</small><b>${esc(c.memberNumber) || '未登録'}</b></button>
       <div class="layer namecell" id="L-name">${svg(410, 80,
         `<text class="lbl" x="12" y="18" style="font-size:11px">お名前</text>
-         <text class="lbl" x="398" y="18" text-anchor="end" style="font-size:10px;fill:#999">登録名：${esc(c.name)} 様</text>
+         <text class="lbl" x="398" y="18" text-anchor="end" style="font-size:10px;fill:#999">登録名：${esc(dispName(c))}</text>
          <line x1="12" y1="66" x2="368" y2="66" stroke="#9e9e9e"/>
          <text class="lbl" x="396" y="62" text-anchor="end" style="font-size:18px">様</text>`)}</div>
       <div class="layer staffcell" id="L-staff">${svg(158, 80,
@@ -752,7 +822,7 @@ async function editVisit(c, v) {
 
 // 写真（カメラ・写真ライブラリ）
 let photoTarget = null;
-function resizeImage(file, max = 1600) {
+function resizeImage(file, max = 1600, q = .8) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file), img = new Image();
     img.onload = () => {
@@ -760,7 +830,7 @@ function resizeImage(file, max = 1600) {
       const cv = document.createElement('canvas');
       cv.width = Math.round(img.naturalWidth * s); cv.height = Math.round(img.naturalHeight * s);
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      URL.revokeObjectURL(url); res(cv.toDataURL('image/jpeg', .8));
+      const out = cv.toDataURL('image/jpeg', q); cv.width = cv.height = 0; URL.revokeObjectURL(url); res(out);
     };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('画像を読み込めませんでした')); };
     img.src = url;
@@ -782,12 +852,206 @@ async function viewPhoto(p, v, card) {
   if (r === 'delete') { await remove('photos', [p.id]); renderPhotos(v, card); }
 }
 
+/* ===================== 昔のカルテ（JPG）の取り込み ===================== */
+const ARCH_MAX = 2200, ARCH_Q = .82;   // 文字が読める大きさで保存
+let archTarget = null;
+async function addArchive(customerId, fileName, blob) {
+  const data = await resizeImage(blob, ARCH_MAX, ARCH_Q);
+  const meta = {id: uid(), customerId, fileName, createdAt: nowISO()};
+  const t = db.transaction(['archives', 'archiveImages'], 'readwrite');
+  t.objectStore('archives').put(meta); t.objectStore('archiveImages').put({id: meta.id, data});
+  await doneP(t);
+  S.archives.push(meta);
+}
+$('#file-arch').addEventListener('change', async e => {
+  const c = archTarget; if (!c) return;
+  for (const f of e.target.files) {
+    try { await addArchive(c.id, f.name, f); } catch (err) { alert(f.name + '：' + err.message); }
+  }
+  renderInfo(c);
+});
+
+// ファイル名から「カルテ番号」と「お名前」を読み取る
+// 例：「6001 山田花子.jpg」「6001_山田花子_2.jpg」「山田花子 6001.jpg」「6001.jpg」
+function parseKarteName(fileName) {
+  let base = fileName.split('/').pop().replace(/\.[^.]+$/, '').normalize('NFKC').trim();
+  const strip = t => t.replace(/[\s_\-.・、,]*(\(\d+\)|\d{1,2}|その\d+|p\d+|[①-⑳])$/i, '').replace(/[\s_\-.・、,]+$/, '').replace(/様$/, '').trim();
+  let m = base.match(/^(?:no\.?|№)?\s*(\d+)[\s_\-.・、,]*(.*)$/i);
+  if (m) return {number: m[1], name: strip(m[2]) || ''};
+  m = base.match(/^(.*?)[\s_\-.・、,]+(\d{3,})(?:[\s_\-.・、,]*(?:\(\d+\)|\d{1,2}))?$/);
+  if (m) return {number: m[2], name: strip(m[1])};
+  return {number: '', name: strip(base)};
+}
+
+// zipファイルを読む（iPadの「ファイル」アプリで「圧縮」したもの）
+async function readZip(file) {
+  const tailLen = Math.min(file.size, 65557);
+  const tailBuf = await file.slice(file.size - tailLen).arrayBuffer();
+  const tail = new DataView(tailBuf);
+  let e = -1;
+  for (let i = tailLen - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('zipファイルを読めませんでした');
+  let count = tail.getUint16(e + 10, true), cdSize = tail.getUint32(e + 12, true), cdOff = tail.getUint32(e + 16, true);
+  if (cdOff === 0xffffffff || count === 0xffff) {      // 大きいzip（ZIP64）
+    const loc = e - 20;
+    if (loc >= 0 && tail.getUint32(loc, true) === 0x07064b50) {
+      const z64off = Number(tail.getBigUint64(loc + 8, true));
+      const z = new DataView(await file.slice(z64off, z64off + 56).arrayBuffer());
+      count = Number(z.getBigUint64(32, true)); cdSize = Number(z.getBigUint64(40, true)); cdOff = Number(z.getBigUint64(48, true));
+    }
+  }
+  const cd = new DataView(await file.slice(cdOff, cdOff + cdSize).arrayBuffer());
+  const utf8 = new TextDecoder('utf-8', {fatal: true});
+  let sjis; try { sjis = new TextDecoder('shift_jis'); } catch (_) { sjis = new TextDecoder('utf-8'); }
+  const out = []; let p = 0;
+  for (let i = 0; i < count && p + 46 <= cd.byteLength; i++) {
+    if (cd.getUint32(p, true) !== 0x02014b50) break;
+    const flags = cd.getUint16(p + 8, true), method = cd.getUint16(p + 10, true);
+    let comp = cd.getUint32(p + 20, true), size = cd.getUint32(p + 24, true);
+    const nl = cd.getUint16(p + 28, true), xl = cd.getUint16(p + 30, true), cl = cd.getUint16(p + 32, true);
+    let off = cd.getUint32(p + 42, true);
+    const nb = new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nl);
+    let name; if (flags & 0x800) name = new TextDecoder().decode(nb); else { try { name = utf8.decode(nb); } catch (_) { name = sjis.decode(nb); } }
+    let x = p + 46 + nl; const xe = x + xl;
+    while (x + 4 <= xe) {
+      const id = cd.getUint16(x, true), len = cd.getUint16(x + 2, true); let q = x + 4;
+      if (id === 1) {
+        if (size === 0xffffffff) { size = Number(cd.getBigUint64(q, true)); q += 8; }
+        if (comp === 0xffffffff) { comp = Number(cd.getBigUint64(q, true)); q += 8; }
+        if (off === 0xffffffff) { off = Number(cd.getBigUint64(q, true)); }
+      }
+      x += 4 + len;
+    }
+    out.push({name, method, comp, size, off});
+    p = xe + cl;
+  }
+  return out;
+}
+async function zipEntryBlob(file, en) {
+  const lh = new DataView(await file.slice(en.off, en.off + 30).arrayBuffer());
+  const start = en.off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+  const raw = file.slice(start, start + en.comp);
+  if (en.method === 0) return new Blob([raw], {type: 'image/jpeg'});
+  if (en.method === 8) return new Blob([await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()], {type: 'image/jpeg'});
+  throw new Error('この圧縮形式には対応していません');
+}
+
+const isImageName = n => /\.(jpe?g|png|heic|heif)$/i.test(n) && !/(^|\/)(__MACOSX\/|\._)/.test(n);
+
+async function openImport() {
+  const r = await openDlg('昔のカルテ（JPG）を取り込む', `
+    <p class="note">SDカードなどにある昔のカルテの画像を、お客様ごとの新しいカルテに「過去のカルテ」として付けます。
+    <b>ファイル名からカルテ番号とお名前を読み取り</b>、まだ無いお客様のカルテは自動で作ります。元のファイルは消えません。</p>
+    <p class="note"><b>方法1（数が少ない時）：</b>「画像を選ぶ」→ ファイル画面で「選択」→ 画像をタップして選ぶ → 「開く」</p>
+    <p class="note"><b>方法2（数が多い時・おすすめ）：</b>先に「ファイル」アプリで、カルテのフォルダを<b>長押し →「圧縮」</b>して zip を作り、「zipを選ぶ」でその zip を1つ選ぶ</p>`,
+    [{label:'キャンセル', value:'cancel'}, {label:'画像を選ぶ', value:'images'}, {label:'zipを選ぶ', cls:'primary', value:'zip'}]);
+  if (r !== 'images' && r !== 'zip') return;
+  const inp = $('#file-import');
+  inp.accept = r === 'zip' ? '.zip,application/zip' : 'image/*';
+  inp.multiple = r !== 'zip';
+  inp.value = ''; inp.click();
+}
+
+$('#file-import').addEventListener('change', async e => {
+  const files = [...e.target.files]; if (!files.length) return;
+  let items = [];   // {fileName, get: () => Promise<Blob>}
+  try {
+    for (const f of files) {
+      if (/\.zip$/i.test(f.name)) {
+        toast('zipを読み込んでいます…');
+        for (const en of await readZip(f)) if (isImageName(en.name)) items.push({fileName: en.name.split('/').pop(), get: () => zipEntryBlob(f, en)});
+      } else if (isImageName(f.name)) items.push({fileName: f.name, get: async () => f});
+    }
+  } catch (err) { alert('読み込めませんでした：' + err.message); return; }
+  if (!items.length) { alert('JPGの画像が見つかりませんでした'); return; }
+  items.sort((a, b) => byFile(a.fileName, b.fileName));
+
+  // お客様ごとにまとめる
+  const groups = new Map();
+  for (const it of items) {
+    const {number, name} = parseKarteName(it.fileName);
+    const key = number ? 'n:' + number : 'm:' + norm(name);
+    if (!groups.has(key)) groups.set(key, {number, name, files: []});
+    const g = groups.get(key); if (!g.name && name) g.name = name;
+    g.files.push(it);
+  }
+  const list = [...groups.values()];
+  const findCustomer = g => S.customers.find(c => g.number ? c.memberNumber === g.number : (g.name && norm(c.name) === norm(g.name)));
+  // 名前だけのファイルには、使われていない（抜けている）カルテ番号を入れる。6055以降は絶対に使わない
+  const numStrs = [...S.customers.map(c => c.memberNumber), ...list.map(g => g.number)].filter(n => /^\d+$/.test(n));
+  const used = new Set(numStrs.map(Number));
+  const lens = new Set(numStrs.map(n => n.length)), padLen = lens.size === 1 ? [...lens][0] : 0;
+  let cand = used.size ? Math.max(1, Math.min(...used)) : 1;
+  for (const g of list) {
+    if (g.number || findCustomer(g)) continue;
+    while (cand < START_NUMBER && used.has(cand)) cand++;
+    if (cand < START_NUMBER) { g.number = String(cand).padStart(padLen, '0'); g.auto = true; used.add(cand); cand++; }
+    else g.noNumber = true;
+  }
+  const autoCount = list.filter(g => g.auto).length;
+  const rows = list.map((g, i) => {
+    const ex = findCustomer(g);
+    return `<tr><td style="width:90px"><input data-i="${i}" data-k="number" value="${esc(g.number)}" inputmode="numeric"></td>
+      <td><input data-i="${i}" data-k="name" value="${esc(ex ? ex.name : g.name)}"></td>
+      <td style="text-align:center">${g.files.length}枚</td>
+      <td>${ex ? '<span class="tag add">既存に追加</span>' : '<span class="tag new">新規作成</span>'}${g.auto ? '<br><span class="tag" style="background:#fff1dc;color:#a65c00">空き番号を入れました</span>' : ''}${g.noNumber ? '<br><span class="tag" style="background:#fdeaea;color:#c23">空き番号がありません</span>' : ''}</td>
+      <td class="fn">${esc(g.files[0].fileName)}</td></tr>`;
+  }).join('');
+  const html = `<p class="note">${items.length}枚の画像を、${list.length}人分のカルテとして読み取りました。
+      番号や名前が違うところは、ここで直してから「取り込む」を押してください。<br>
+      ${autoCount ? `名前だけのファイル${autoCount}人分には、使われていないカルテ番号（${START_NUMBER}より前）を入れました。<br>` : ''}
+      取り込み中は、iPadの画面を消さずにお待ちください。</p>
+    <div style="max-height:50vh;overflow:auto"><table class="imp-tbl"><thead><tr><th>カルテ番号</th><th>お名前</th><th>画像</th><th></th><th>ファイル名（1枚目）</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div id="imp-prog" hidden><div class="bar2"><span id="imp-bar"></span></div><div class="muted" id="imp-txt"></div></div>`;
+  let running = false;
+  $('#dlg').classList.add('wide');
+  await openDlg('取り込む内容の確認', html, [{label:'キャンセル', value:'cancel'}, {label:'取り込む', cls:'primary', value:'go'}], async act => {
+    if (act !== 'go') return !running;
+    if (running) return false;
+    document.querySelectorAll('#dlg input[data-i]').forEach(inp => { list[+inp.dataset.i][inp.dataset.k] = inp.value.trim(); });
+    const bad = list.find(g => !g.number && !g.name);
+    if (bad) { alert('カルテ番号もお名前も空の行があります'); return false; }
+    running = true;
+    document.querySelectorAll('#dlg .dlg-btns button').forEach(b => b.disabled = true);
+    $('#imp-prog').hidden = false;
+    let done = 0, made = 0, added = 0, skipped = 0; const errors = [];
+    for (const g of list) {
+      let c = findCustomer(g);
+      if (!c) {
+        c = {id: uid(), createdAt: nowISO(), memberNumber: g.number, name: g.name || '', kana: '', phone: '', birthday: '',
+             caution: '', memo: '', ink: {name: [], staff: [], comment: [], frontBack: []}};
+        await saveCustomer(c); S.customers.push(c); made++;
+      }
+      const have = new Set(archivesOf(c.id).map(a => a.fileName));
+      for (const it of g.files) {
+        if (have.has(it.fileName)) skipped++;
+        else {
+          try { await addArchive(c.id, it.fileName, await it.get()); added++; }
+          catch (err) { errors.push(it.fileName); }
+        }
+        done++;
+        $('#imp-bar').style.width = (done / items.length * 100) + '%';
+        $('#imp-txt').textContent = `${done} / ${items.length} 枚（${g.name || g.number}）`;
+      }
+    }
+    running = false;
+    alert(`取り込みが終わりました。\n新しく作ったカルテ：${made}件\n取り込んだ画像：${added}枚` +
+      (skipped ? `\n取り込み済みのため飛ばした画像：${skipped}枚` : '') +
+      (errors.length ? `\n読み込めなかった画像：${errors.length}枚\n${errors.slice(0, 10).join('\n')}` : ''));
+    return true;
+  });
+  $('#dlg').classList.remove('wide');
+  route();
+});
+
 /* ===================== バックアップ ===================== */
-async function makeBackup() {
+async function makeBackup(includeArchives = false) {
   const photos = await getAll('photos');
+  const archImgs = includeArchives ? new Map((await getAll('archiveImages')).map(x => [x.id, x.data])) : null;
   const customers = (await getAll('customers')).map(c => ({
     ...c,
     visits: S.visits.filter(v => v.customerId === c.id).map(v => ({...v, photos: photos.filter(p => p.visitId === v.id)})),
+    ...(includeArchives ? {archives: archivesOf(c.id).map(a => ({...a, data: archImgs.get(a.id)}))} : {}),
   }));
   return {app: 'salon-karte', version: 1, exportedAt: nowISO(), settings: {nextNumber: nextNumber()}, customers};
 }
@@ -797,21 +1061,26 @@ async function restoreBackup(data) {
   const oldVisitIds = S.visits.filter(v => data.customers.some(c => c.id === v.customerId)).map(v => v.id);
   const oldPhotoIds = [];
   for (const id of oldVisitIds) oldPhotoIds.push(...await keysByIndex('photos', 'visitId', id));
-  const t = db.transaction(['customers', 'visits', 'photos'], 'readwrite');
+  const t = db.transaction(['customers', 'visits', 'photos', 'archives', 'archiveImages'], 'readwrite');
   const cs = t.objectStore('customers'), vs = t.objectStore('visits'), ps = t.objectStore('photos');
+  const as = t.objectStore('archives'), ai = t.objectStore('archiveImages');
   oldPhotoIds.forEach(id => ps.delete(id));
   oldVisitIds.forEach(id => vs.delete(id));
   for (const c of data.customers) {
-    const {visits = [], ...cust} = c; cs.put(cust);
+    const {visits = [], archives, ...cust} = c; cs.put(cust);
     for (const v of visits) { const {photos = [], ...vis} = v; vs.put(vis); photos.forEach(p => ps.put(p)); }
+    if (Array.isArray(archives)) {   // 過去のカルテ画像が入っているバックアップなら置き換える
+      archivesOf(c.id).forEach(a => { as.delete(a.id); ai.delete(a.id); });
+      for (const {data: img, ...meta} of archives) { as.put(meta); if (img) ai.put({id: meta.id, data: img}); }
+    }
   }
   await doneP(t);
   if (+data.settings?.nextNumber > nextNumber()) setNextNumber(+data.settings.nextNumber);
   await loadAll();
   return data.customers.length;
 }
-async function exportBackup() {
-  const data = await makeBackup();
+async function exportBackup(includeArchives = false) {
+  const data = await makeBackup(includeArchives);
   const d = new Date();
   const name = `カルテバックアップ_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.json`;
   const file = new File([JSON.stringify(data)], name, {type: 'application/json'});
@@ -846,13 +1115,17 @@ async function openBackup() {
     <div class="kv"><span>最終バックアップ</span><b>${last ? new Date(last).toLocaleString('ja-JP') : 'まだありません'}</b></div>
     <p class="note">「書き出す」を押したら、出てきたメニューで<b>「"ファイル"に保存」→ iCloud Drive</b> を選んでください。
     iPadの中だけに置くと、iPadの故障・紛失・アイコン削除のときに一緒に消えてしまいます。<b>週に1回</b>がおすすめです。</p>
+    <label class="f" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="s-arch" style="width:auto;margin:0">
+      過去のカルテ画像（${S.archives.length}枚）もバックアップに入れる</label>
+    <p class="note">過去のカルテ画像は元のJPGがSDカードに残っているので、普段は入れなくて大丈夫です（入れるとファイルがとても大きくなります）。</p>
     <p class="note">「復元」は、同じお客様のカルテをバックアップの内容に置き換えます。バックアップに無いカルテはそのまま残ります。</p>`;
   const r = await openDlg('バックアップ・設定', html,
-    [{label:'バックアップから復元', cls:'left', value:'import'}, {label:'閉じる', value:'close'}, {label:'バックアップを書き出す', cls:'primary', value:'export'}],
+    [{label:'昔のカルテ（JPG）を取り込む', cls:'left', value:'jpg'}, {label:'バックアップから復元', value:'import'}, {label:'閉じる', value:'close'}, {label:'バックアップを書き出す', cls:'primary', value:'export'}],
     async act => {
       const n = $('#s-next').value.trim();
       if (/^\d+$/.test(n) && +n !== nextNumber()) { setNextNumber(+n); toast(`次のカルテ番号を ${n} にしました`); }
-      if (act === 'export') { await exportBackup(); return true; }
+      if (act === 'export') { await exportBackup($('#s-arch').checked); return true; }
+      if (act === 'jpg') { setTimeout(openImport, 300); return true; }
       if (act === 'import') {
         if (!confirm('バックアップから復元しますか？\n同じお客様のカルテは、バックアップした時点の内容に戻ります。')) return false;
         $('#file-backup').value = ''; $('#file-backup').click();

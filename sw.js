@@ -1,6 +1,6 @@
 // オフラインでも開けるようにするための仕組み（Service Worker）
 // アプリを更新したら CACHE の番号を1つ上げてください（例：karte-v2）
-const CACHE = 'karte-v5';
+const CACHE = 'karte-v7';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
